@@ -46,6 +46,14 @@ button{cursor:pointer}
 .tgt:first-child{border-top:0}
 .tgt .pl{grid-column:2 / 4;display:flex;gap:14px;font-size:13.5px;color:var(--muted)}
 .tgt .rq{grid-column:2 / 4;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.chip.off{opacity:.65;border-style:dashed}
+.chip button.act{border-radius:999px;font-size:11.5px;font-weight:600;padding:1px 8px;color:var(--muted)}
+.chip button.act:hover{background:var(--surface-2);color:var(--ink)}
+.fadd{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:12px;background:var(--surface-2)}
+.xrow{display:grid;grid-template-columns:minmax(0,1fr) 170px 190px auto;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line);font-size:13.5px}
+.xrow:first-child{border-top:0}
+.xrow .pl{display:flex;gap:8px;font-size:12.5px;color:var(--muted)}
+tr.off td{opacity:.6}
 .shared{display:inline-block;font-size:11px;font-weight:700;padding:1px 6px;border-radius:4px;background:var(--accent-soft);color:var(--accent);margin-left:6px}
 .tabs{display:flex;gap:4px;background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:3px;width:max-content;margin-bottom:16px}
 .tab{border:0;background:transparent;padding:6px 14px;border-radius:7px;font-weight:600;color:var(--muted)}
@@ -78,7 +86,7 @@ a{color:var(--accent)}
       <span>TIMA<small>Platform yönetimi</small></span></div>
     <span class="spacer"></span>
     <span id="who" class="hint"></span>
-    <span class="hint" id="ver">Panel 1.3.2</span>
+    <span class="hint" id="ver">Panel 1.3.3</span>
     <button class="btn sm" id="logout" hidden>Çıkış yap</button>
   </div>
 
@@ -179,6 +187,28 @@ a{color:var(--accent)}
       <div class="err" id="w-err"></div>
     </div>
     <div class="df"><button class="btn" value="cancel" formnovalidate>Vazgeç</button><button class="btn primary" id="w-save" value="default">Kullanıcıyı oluştur</button></div>
+  </form>
+</dialog>
+
+<!-- firma kullanıcıları -->
+<dialog id="dFirm" style="width:min(860px,calc(100% - 24px))">
+  <form method="dialog">
+    <div class="dh"><h3 id="f-title">Firma kullanıcıları</h3><p class="hint" id="f-sub" style="margin:4px 0 0"></p></div>
+    <div class="db">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+        <input class="inp" id="f-q" placeholder="Bu firmada ara" style="max-width:280px">
+        <span class="spacer"></span>
+        <button type="button" class="btn" id="f-addx">Başka firmadan kişi ekle</button>
+        <button type="button" class="btn primary" id="f-new">+ Yeni kullanıcı</button>
+      </div>
+      <div id="f-addbox" class="fadd" hidden>
+        <div style="display:flex;gap:8px;margin-bottom:8px"><input class="inp" id="f-xq" placeholder="Helpdesk ekibinden ad, kullanıcı adı ya da e-posta"><button type="button" class="btn" id="f-xs">Ara</button></div>
+        <div id="f-xres"></div>
+      </div>
+      <div class="tw"><table style="min-width:640px"><thead><tr><th>Kişi</th><th>Rol</th><th>Durum</th><th></th></tr></thead><tbody id="f-rows"></tbody></table></div>
+      <div class="err" id="f-err"></div>
+    </div>
+    <div class="df"><button class="btn" value="cancel">Kapat</button></div>
   </form>
 </dialog>
 
@@ -290,7 +320,7 @@ function show(which){
 async function start(){
   try{
     const st = await api("GET", "/status");
-    $("#ver").textContent = `Panel 1.3.2 · API ${st.version}`;
+    $("#ver").textContent = `Panel 1.3.3 · API ${st.version}`;
     if(!st.setupDone){ show("setup"); return; }
     if(token){ show("main"); await loadAll(); } else show("login");
   }catch(e){ show("login"); $("#l-err").textContent = e.message; }
@@ -331,7 +361,7 @@ async function loadTenants(){
     <td>${t.users}${t.userLimit ? ` / ${t.userLimit}` : ""}</td>
     <td>${t.tickets} (${t.openTickets})</td>
     <td class="hint">${esc((t.mail && (t.mail.fromName || t.mail.fromEmail)) || "Varsayılan")}</td>
-    <td style="text-align:right"><button class="btn sm" data-edit="${esc(t.slug)}">Düzenle</button></td></tr>`).join("")
+    <td style="text-align:right;white-space:nowrap"><button class="btn sm" data-fusers="${esc(t.slug)}">Kullanıcılar</button> <button class="btn sm" data-edit="${esc(t.slug)}">Düzenle</button></td></tr>`).join("")
     : `<tr><td colspan="7" class="hint">Henüz firma yok. “Yeni firma” ile başla.</td></tr>`;
   $("#t-tenant").innerHTML = `<option value="">Platform varsayılanı</option>` + tenants.map(t => `<option value="${esc(t.slug)}">${esc(t.name)}</option>`).join("");
 }
@@ -357,13 +387,21 @@ async function loadUsers(){
   $("#userRows").innerHTML = people.length ? people.map((ms, i) => {
     const u = ms[0], shared = !!u.identity;
     return `<tr><td><b>${esc(u.name)}</b>${shared ? `<span class="shared">Ortak hesap</span>` : ""}<div class="hint">${esc(u.username)}${u.email ? " · " + esc(u.email) : " · e-posta yok"}</div></td>
-      <td>${ms.map(m => `<span class="chip">${esc(m.tenantName)} <small>${ROLE[m.role]}${m.active ? "" : " · pasif"}</small>${shared && ms.length > 1 ? `<button type="button" data-unlink="${esc(m.tenant)}|${esc(m.id)}" title="${esc(m.tenantName)} firmasından çıkar">✕</button>` : ""}</span>`).join("")}</td>
+      <td>${ms.map(m => `<span class="chip ${m.active ? "" : "off"}">${esc(m.tenantName)} <small>${ROLE[m.role]}${m.active ? "" : " · pasif"}</small><button type="button" class="act" data-active="${esc(m.tenant)}|${esc(m.id)}|${m.active ? 0 : 1}" title="${m.active ? `${esc(m.tenantName)} firmasında pasife al (giriş yapamaz)` : `${esc(m.tenantName)} firmasında etkinleştir`}">${m.active ? "Pasife al" : "Etkinleştir"}</button>${shared && ms.length > 1 ? `<button type="button" data-unlink="${esc(m.tenant)}|${esc(m.id)}" title="${esc(m.tenantName)} firmasından çıkar">✕</button>` : ""}</span>`).join("")}</td>
       <td style="text-align:right"><button class="btn sm" data-link="${i}" ${u.email ? "" : "disabled title='Ortak hesap için e-posta gerekli'"}>Firmaya ekle</button></td></tr>`;
   }).join("") : `<tr><td colspan="3" class="hint">Eşleşen kullanıcı yok.</td></tr>`;
 }
 $("#u-search").addEventListener("click", loadUsers);
 $("#u-q").addEventListener("keydown", e => { if(e.key === "Enter") loadUsers(); });
+async function setActive(tenant, userId, on, name){
+  const t = tenants.find(x => x.slug === tenant);
+  if(!on && !confirm(`${name || "Bu kişi"} ${t ? t.name : tenant} firmasında pasife alınsın mı? Bu firmaya giriş yapamaz ve açık oturumu kapanır; diğer firmalarındaki hesabı etkilenmez.`)) return false;
+  try{ await api("POST", "/users/active", {tenant, userId, active:on}); return true; }catch(ex){ alert(ex.message); return false; }
+}
 $("#userRows").addEventListener("click", async e => {
+  const ac = e.target.closest("[data-active]");
+  if(ac){ const [tenant, userId, on] = ac.dataset.active.split("|"); const nm = ac.closest("tr").querySelector("b").textContent;
+    if(await setActive(tenant, userId, on === "1", nm)){ await loadUsers(); await loadTenants(); } return; }
   const ul = e.target.closest("[data-unlink]");
   if(ul){
     const [tenant, userId] = ul.dataset.unlink.split("|"); const t = tenants.find(x => x.slug === tenant);
@@ -425,6 +463,80 @@ $("#w-save").addEventListener("click", async e => {
     alert(`Kullanıcı oluşturuldu: ${r.tenants.join(", ")}${r.shared ? " (ortak hesap)" : ""}.${r.invited ? "\nParola belirleme bağlantısı e-postayla gönderildi." : ""}`);
   }catch(ex){ err.textContent = ex.message; }
   finally{ e.target.disabled = false; }
+});
+/* firma kullanıcıları penceresi */
+let fSlug = null, fUsers = [];
+async function loadFirm(){
+  const t = tenants.find(x => x.slug === fSlug);
+  const r = await api("GET", "/users?tenant=" + encodeURIComponent(fSlug)); fUsers = r.users;
+  const act = fUsers.filter(u => u.active).length;
+  $("#f-title").textContent = `${t ? t.name : fSlug} · kullanıcılar`;
+  $("#f-sub").textContent = `${fUsers.length} kişi · ${act} aktif · giriş adresi ${location.host}/${fSlug}`;
+  renderFirmRows();
+}
+function renderFirmRows(){
+  const q = $("#f-q").value.trim().toLocaleLowerCase("tr-TR");
+  const order = {admin:0, agent:1, project:2, requester:3};
+  const list = fUsers.filter(u => !q || [u.name, u.username, u.email].join(" ").toLocaleLowerCase("tr-TR").includes(q)).sort((a,b) => (order[a.role] - order[b.role]) || a.name.localeCompare(b.name, "tr"));
+  $("#f-rows").innerHTML = list.length ? list.map(u => `<tr class="${u.active ? "" : "off"}">
+      <td><b>${esc(u.name)}</b>${u.identity ? `<span class="shared">Ortak hesap</span>` : ""}<div class="hint">${esc(u.username)}${u.email ? " · " + esc(u.email) : ""}</div></td>
+      <td>${ROLE[u.role] || u.role}</td>
+      <td>${u.active ? `<span class="pill on">Aktif</span>` : `<span class="pill off">Pasif</span>`}</td>
+      <td style="text-align:right;white-space:nowrap"><button type="button" class="btn sm" data-fact="${esc(u.id)}|${u.active ? 0 : 1}">${u.active ? "Pasife al" : "Etkinleştir"}</button>${u.identity ? ` <button type="button" class="btn sm danger" data-funlink="${esc(u.id)}" title="Bu firmadan çıkar; diğer firmalarındaki hesabı kalır">Firmadan çıkar</button>` : ""}</td></tr>`).join("")
+    : `<tr><td colspan="4" class="hint">${q ? "Eşleşen kullanıcı yok." : "Bu firmada henüz kullanıcı yok."}</td></tr>`;
+}
+$("#tenantRows").addEventListener("click", async e => {
+  const b = e.target.closest("[data-fusers]"); if(!b) return;
+  fSlug = b.dataset.fusers; $("#f-q").value = ""; $("#f-addbox").hidden = true; $("#f-xres").innerHTML = ""; $("#f-err").textContent = "";
+  $("#f-rows").innerHTML = `<tr><td colspan="4" class="hint">Yükleniyor…</td></tr>`;
+  $("#dFirm").showModal();
+  try{ await loadFirm(); }catch(ex){ $("#f-err").textContent = ex.message; }
+});
+$("#f-q").addEventListener("input", renderFirmRows);
+$("#f-rows").addEventListener("click", async e => {
+  const a = e.target.closest("[data-fact]");
+  if(a){ const [id, on] = a.dataset.fact.split("|"); const u = fUsers.find(x => x.id === id);
+    if(await setActive(fSlug, id, on === "1", u && u.name)){ await loadFirm(); loadTenants(); } return; }
+  const ul = e.target.closest("[data-funlink]");
+  if(ul){ const u = fUsers.find(x => x.id === ul.dataset.funlink);
+    if(!confirm(`${u.name} bu firmadan çıkarılsın mı? Diğer firmalarındaki hesabı etkilenmez.`)) return;
+    try{ await api("POST", "/users/unlink", {tenant:fSlug, userId:u.id}); await loadFirm(); loadTenants(); }catch(ex){ alert(ex.message); } }
+});
+$("#f-new").addEventListener("click", () => {
+  $("#userForm").reset(); $("#w-err").textContent = ""; delete $("#w-user").dataset.touched;
+  fillTargets($("#w-list"), tenants.filter(t => t.slug === fSlug), "");
+  const row = $("#w-list .tgt"); if(row) row.querySelector(".k-on").checked = true;
+  $("#dUser").dataset.from = fSlug; $("#dUser").showModal();
+});
+$("#dUser").addEventListener("close", () => { if($("#dUser").dataset.from){ delete $("#dUser").dataset.from; if($("#dFirm").open) loadFirm(); } });
+$("#f-addx").addEventListener("click", () => { $("#f-addbox").hidden = !$("#f-addbox").hidden; if(!$("#f-addbox").hidden) $("#f-xq").focus(); });
+async function searchOthers(){
+  const q = $("#f-xq").value.trim(); const box = $("#f-xres");
+  if(q.length < 2){ box.innerHTML = `<p class="hint" style="margin:0">En az 2 harf yaz.</p>`; return; }
+  const r = await api("GET", "/users?q=" + encodeURIComponent(q));
+  const inFirm = new Set(fUsers.map(u => u.identity || ("u:" + u.username)));
+  const seen = new Set(), cand = [];
+  r.users.forEach(u => { if(u.tenant === fSlug) return; const k = u.identity || (u.tenant + "/" + u.id); if(seen.has(k) || inFirm.has(u.identity || ("u:" + u.username))) return; seen.add(k); if(u.email && u.role !== "requester") cand.push(u); });
+  box.innerHTML = cand.length ? cand.map((u, i) => `<div class="xrow" data-i="${i}">
+      <div><b>${esc(u.name)}</b><div class="hint">${esc(u.username)} · ${esc(u.tenantName)}</div></div>
+      <select class="inp x-role"><option value="agent">Destek personeli</option><option value="project">Proje personeli</option><option value="admin">Yönetici</option></select>
+      <div class="pl x-pools"><label><input type="checkbox" value="center" checked> Merkez</label><label><input type="checkbox" value="store" checked> Mağaza</label></div>
+      <button type="button" class="btn sm primary x-add">Ekle</button></div>`).join("")
+    : `<p class="hint" style="margin:0">Bu firmada olmayan, e-postası tanımlı bir destek, proje ya da yönetici hesabı bulunamadı.</p>`;
+  box._cand = cand;
+  box.querySelectorAll(".x-role").forEach(s => s.addEventListener("change", () => s.closest(".xrow").querySelector(".x-pools").style.visibility = s.value === "agent" ? "" : "hidden"));
+}
+$("#f-xs").addEventListener("click", searchOthers);
+$("#f-xq").addEventListener("keydown", e => { if(e.key === "Enter"){ e.preventDefault(); searchOthers(); } });
+$("#f-xres").addEventListener("click", async e => {
+  const b = e.target.closest(".x-add"); if(!b) return;
+  const row = b.closest(".xrow"), u = $("#f-xres")._cand[+row.dataset.i];
+  const role = row.querySelector(".x-role").value, pools = [...row.querySelectorAll(".x-pools input:checked")].map(x => x.value);
+  if(role === "agent" && !pools.length) return alert("Destek personeli için en az bir havuz seç.");
+  b.disabled = true; $("#f-err").textContent = "";
+  try{ await api("POST", "/users/link", {tenant:u.tenant, userId:u.id, targets:[{tenant:fSlug, role, pools}], notify:true});
+    row.innerHTML = `<div class="ok" style="grid-column:1/-1">${esc(u.name)} eklendi; mevcut parolasıyla giriş yapabilir.</div>`; await loadFirm(); loadTenants(); }
+  catch(ex){ b.disabled = false; $("#f-err").textContent = ex.message; }
 });
 $("#k-save").addEventListener("click", async e => {
   e.preventDefault(); const err = $("#k-err"); err.textContent = "";
