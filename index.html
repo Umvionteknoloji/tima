@@ -134,6 +134,7 @@ button{cursor:pointer}
 .utag.pw{background:var(--prog-soft,#F8ECD0);color:var(--prog);border-color:transparent}
 .utag.me{background:transparent}
 @media (max-width:760px){.urow{grid-template-columns:26px minmax(0,1fr) auto}.u-scope,.u-stat{display:none}}
+.behalf{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:var(--surface-2)}
 .aslist{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:9px;max-height:260px;overflow:auto}
 .asrow{display:flex;align-items:center;gap:10px;padding:8px 12px;border-top:1px solid var(--line);cursor:pointer}
 .asrow:first-child{border-top:0}
@@ -752,7 +753,7 @@ td.t{font-weight:500;max-width:420px}
 (() => {
 "use strict";
 
-const APP_VERSION = "1.3.3";
+const APP_VERSION = "1.3.4";
 /* ---------------- API ---------------- */
 // Arka uç adresi. Test için localStorage'da "tima-api" anahtarıyla değiştirilebilir.
 const API_BASE = (localStorage.getItem("tima-api") || "https://tima-api.serdox.workers.dev/api").replace(/\/$/, "");
@@ -1506,6 +1507,9 @@ function canOpenType(k){
   const a = typeAccess()[k];
   return !Array.isArray(a) || a.includes(userGroup(meAcct()));
 }
+// Destek personelinin adına çağrı açabileceği talep sahipleri (seçili havuza talep açabilenler)
+function behalfCands(pool){ return allAccounts().filter(u => u.active !== false && normRole(u.role) === "requester" && (GROUPS[userGroup(u)] || GROUPS.center).pools.includes(pool)); }
+function behalfLabel(u){ return `${u.name}${u.location ? " · " + u.location : ""} (${u.username})`; }
 function contactKey(){ return "tima-contact:" + SLUG + ":" + (S.session ? S.session.id : ""); }
 function contactLine(t){ return t.contact && (t.contact.name || t.contact.phone) ? `${esc(t.contact.name || "")}${t.contact.phone ? ` · <a href="tel:${esc(t.contact.phone.replace(/[^\d+]/g, ""))}">${esc(t.contact.phone)}</a>` : ""}` : ""; }
 function createPools(){ return isAdmin() || isProject() ? Object.keys(POOLS) : myPools(); }
@@ -2585,7 +2589,7 @@ function renderDrawer(){
         <dt>Talep tipi</dt><dd>${typeTag(t)}${staff ? `<span class="lock">Talep sahibi belirler</span>` : ""}</dd>
         ${staff ? `<dt>Açan grup</dt><dd>${esc(originLabel(t))}${t.location ? ` <span class="vis">· ${esc(t.location)}</span>` : ""}</dd>` : ""}
         <dt>Sonuç</dt><dd>${res ? `<b>${esc(res.label)}</b><span style="color:var(--muted);font-size:13px">${ago(t.resolvedAt)}</span>` : `<span style="color:var(--muted)">Çözülmedi</span>`}</dd>
-        <dt>Raporlayan</dt><dd>${avatar(t.reporter,22)}${esc(personName(t.reporter))}</dd>
+        <dt>Raporlayan</dt><dd>${avatar(t.reporter,22)}${esc(personName(t.reporter))}${t.createdBy ? ` <span class="vis" style="font-size:12.5px">· ${esc(personName(t.createdBy))} adına açtı</span>` : ""}</dd>
         ${t.contact ? `<dt>İletişim</dt><dd class="contact">☎ ${contactLine(t)}</dd>` : ""}
         <dt>Oluşturuldu</dt><dd title="${fullDate(t.createdAt)}">${ago(t.createdAt)}</dd>
         <dt>Güncellendi</dt><dd title="${fullDate(t.updatedAt)}">${ago(t.updatedAt)}</dd>
@@ -2762,6 +2766,16 @@ function renderDialog(force = true){
           <label class="fld"><span>Adın soyadın <span class="req">*</span></span><input class="inp" id="c-cname" value="${esc(dlg.cname || "")}" autocomplete="name" placeholder="Ör. Ayşe Yılmaz"></label>
           <label class="fld"><span>Telefonun <span class="req">*</span></span><input class="inp" id="c-cphone" type="tel" value="${esc(dlg.cphone || "")}" autocomplete="tel" placeholder="0532 123 45 67"></label>
         </div><small class="hintline" style="margin-top:-8px">Destek ekibi gerektiğinde sana bu bilgilerle ulaşır. Bir sonraki talepte otomatik doldurulur.</small>` : ""}
+        ${isStaff() ? `<div class="behalf">
+          <label class="fld" style="margin:0"><span>Kimin adına?</span>
+            <input class="inp" id="c-behalf" list="c-behalf-list" value="${esc(dlg.behalfLabel || "")}" placeholder="Mağaza ya da kişi ara · boş bırakırsan kendi adına açılır" autocomplete="off">
+            <datalist id="c-behalf-list">${behalfCands(dlg.pool).map(u => `<option value="${esc(behalfLabel(u))}"></option>`).join("")}</datalist>
+            <small class="hintline">${dlg.behalf ? `Talep <b>${esc(personName(dlg.behalf))}</b> adına açılır: onun listesinde görünür, bildirimler ona gider.` : "Kendi hesabından talep açamayan bir mağaza için, mağazanın adını yazıp listeden seç."}</small></label>
+          ${dlg.behalf ? `<div class="row2" style="margin-top:10px">
+            <label class="fld" style="margin:0"><span>Arayan kişi <span class="vis">(isteğe bağlı)</span></span><input class="inp" id="c-cname" value="${esc(dlg.cname || "")}" placeholder="Ör. Ayşe Yılmaz"></label>
+            <label class="fld" style="margin:0"><span>Telefonu <span class="vis">(isteğe bağlı)</span></span><input class="inp" id="c-cphone" type="tel" value="${esc(dlg.cphone || "")}" placeholder="0532 123 45 67"></label></div>` : ""}
+          <label class="chk" style="color:var(--ink);margin-top:10px"><input type="checkbox" id="c-claim" ${dlg.claim ? "checked" : ""}><span><b style="font-weight:600">Üzerime al ve hemen başla</b><br><span class="vis" style="font-size:12.5px">Açıldığı anda “Başlandı” olur; işi bitince doğrudan Tamamla ile kapatırsın.</span></span></label>
+        </div>` : ""}
         <label class="fld"><span>Başlık <span class="req">*</span></span><input class="inp" id="c-title" value="${esc(dlg.title)}" placeholder="Örn. Giriş sayfasında şifre sıfırlama hatası"></label>
         <label class="fld"><span>Kategori ${isRequester() ? `<span class="req">*</span>` : `<span style="color:var(--muted);font-weight:400">(isteğe bağlı)</span>`}</span>
           ${activeCats().length ? `<select class="inp" id="c-cat"><option value="">${isRequester() ? "Kategori seç" : "Kategorisiz"}</option>${activeCats().map(c => `<option value="${esc(c.id)}" ${c.id===dlg.category?"selected":""}>${esc(c.name)}</option>`).join("")}</select>`
@@ -2770,7 +2784,7 @@ function renderDialog(force = true){
         <div class="row2">
           <label class="fld"><span>Öncelik</span><select class="inp" id="c-pri">${PRIS.map(p => `<option value="${p.id}" ${p.id===dlg.priority?"selected":""}>${p.sym}  ${p.label}</option>`).join("")}</select></label>
         </div>
-        ${isStaff() ? `<div class="fld"><span>Atanan</span><div><button class="fbtn" style="margin-left:0;border-color:var(--line-2)" data-act="dlg-pick">${avatar(dlg.assignee,22)}${esc(personName(dlg.assignee))}</button></div></div>` : ""}
+        ${isStaff() && !dlg.claim ? `<div class="fld"><span>Atanan</span><div><button class="fbtn" style="margin-left:0;border-color:var(--line-2)" data-act="dlg-pick">${avatar(dlg.assignee,22)}${esc(personName(dlg.assignee))}</button></div></div>` : ""}
         <label class="fld"><span>Açıklama</span><small class="hintline" style="margin-top:-8px">Açıklama talep açıldıktan sonra değiştirilemez.</small><textarea class="desc" id="c-desc" placeholder="Ne oldu, ne zamandan beri, hangi cihaz veya sistemde? Hata mesajı varsa ekle.">${esc(dlg.description)}</textarea></label>
         ${true ? `<div class="fld"><span>Ekler <span class="vis">(isteğe bağlı)</span></span>
           <div class="att-drop" data-tid="new"><label class="btn sm" style="cursor:pointer">Dosya seç<input type="file" multiple accept="${ATT_ACCEPT}" class="sr" id="c-files"></label><span class="hintline">Ekran görüntüsü, fotoğraf, PDF teklif… · Ctrl+V ile yapıştırabilirsin</span></div>
@@ -3028,6 +3042,11 @@ function captureDialog(){
     dlg.category = $("#c-cat")?.value ?? dlg.category;
     dlg.cname = $("#c-cname")?.value ?? dlg.cname;
     dlg.cphone = $("#c-cphone")?.value ?? dlg.cphone;
+    const bi = $("#c-behalf");
+    if(bi){ const had = dlg.behalf; dlg.behalfLabel = bi.value; const m = behalfCands(dlg.pool).find(u => behalfLabel(u) === bi.value.trim());
+      dlg.behalf = m ? "a:" + m.id : null;
+      if(dlg.behalf && !had){ dlg.claim = true; dlg.cname = ""; dlg.cphone = ""; } }
+    const cc = $("#c-claim"); if(cc && !(bi && dlg.behalf && !$("#c-cname"))) dlg.claim = cc.checked;
     if(dlg.type){ dlg.form = dlg.form || {}; formFor(dlg.type).forEach(f => { const el = $("#cf-" + f.id); if(el) dlg.form[f.id] = el.value; }); }
     const ct = document.querySelector('input[name="ctype"]:checked'); if(ct) dlg.type = ct.value;
     dlg.type = $("#c-type")?.value ?? dlg.type;
@@ -3444,11 +3463,14 @@ document.addEventListener("click", async e => {
       el.disabled = true;
       try{
         if(!isStaff()) try{ localStorage.setItem(contactKey(), JSON.stringify({name:dlg.cname.trim(), phone:dlg.cphone.trim()})); }catch(_){}
-        const body = {contact: isStaff() ? null : {name:dlg.cname.trim(), phone:dlg.cphone.trim()}, type:dlg.type, title:dlg.title.trim(), description:dlg.description.trim(), category:dlg.category || null, priority:dlg.priority,
+        if(isStaff() && (dlg.behalfLabel || "").trim() && !dlg.behalf){ dlg.error = "“Kimin adına” alanındaki kişi listede bulunamadı. Adını yazıp açılan listeden seç ya da alanı boş bırak."; el.disabled = false; renderDialog(); return; }
+        const body = {onBehalf: isStaff() ? dlg.behalf || null : null, claim: isStaff() && !!dlg.claim,
+          contact: isStaff() ? (dlg.behalf && ((dlg.cname || "").trim() || (dlg.cphone || "").trim()) ? {name:(dlg.cname || "").trim(), phone:(dlg.cphone || "").trim()} : null) : {name:dlg.cname.trim(), phone:dlg.cphone.trim()}, type:dlg.type, title:dlg.title.trim(), description:dlg.description.trim(), category:dlg.category || null, priority:dlg.priority,
           assignee: isStaff() && dlg.assignee ? dlg.assignee : null, form: dlg.form || {}};
         const files = (dlg.files || []).slice();
         const r = await api("POST", "/tickets", body);
         const nt = r.ticket; dlg = null; renderDialog(); putTicket(nt);
+        if(nt.assignee === meRef()){ S.open = nt.id; S.tab = "comments"; renderDrawer(); }
         toast(`${nt.key} oluşturuldu${pendingAppr(nt) ? `, ${personName(nt.approval.approver)} onayına gönderildi` : ""}`);
         if(files.length) uploadFiles(files, nt.id, false);
       }catch(err){ el.disabled = false; if(dlg){ dlg.error = err.message; renderDialog(); } else apiFail(err); }
@@ -3531,6 +3553,7 @@ document.addEventListener("change", e => {
   if(el.dataset && el.dataset.act === "att-in"){ const internal = !!$("#att-int")?.checked; uploadFiles(el.files, el.dataset.id, internal); el.value = ""; return; }
   if(el.id === "c-files" && dlg){ captureDialog(); dlg.files = [...(dlg.files||[]), ...el.files]; renderDialog(); return; }
   if(el.name === "ctype" && dlg && dlg.kind === "create"){ renderDialog(); return; }
+  if((el.id === "c-behalf" || el.id === "c-claim") && dlg && dlg.kind === "create"){ renderDialog(); return; }
   if(el.id === "r-month"){ S.rmonth = el.value; renderAll(); return; }
   if(el.id === "r-agent"){ S.ragent = el.value; renderAll(); return; }
   if(el.id === "r-cat"){ S.rcat = el.value; renderAll(); return; }
