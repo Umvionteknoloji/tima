@@ -134,6 +134,8 @@ button{cursor:pointer}
 .utag.pw{background:var(--prog-soft,#F8ECD0);color:var(--prog);border-color:transparent}
 .utag.me{background:transparent}
 @media (max-width:760px){.urow{grid-template-columns:26px minmax(0,1fr) auto}.u-scope,.u-stat{display:none}}
+.linkbtn{background:none;border:0;padding:0;font:inherit;font-size:12.5px;font-weight:600;color:var(--accent,#2b4bd8);cursor:pointer}
+.linkbtn:hover{text-decoration:underline}
 .behalf{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:var(--surface-2)}
 .aslist{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:9px;max-height:260px;overflow:auto}
 .asrow{display:flex;align-items:center;gap:10px;padding:8px 12px;border-top:1px solid var(--line);cursor:pointer}
@@ -753,7 +755,7 @@ td.t{font-weight:500;max-width:420px}
 (() => {
 "use strict";
 
-const APP_VERSION = "1.3.4";
+const APP_VERSION = "1.3.5";
 /* ---------------- API ---------------- */
 // Arka uç adresi. Test için localStorage'da "tima-api" anahtarıyla değiştirilebilir.
 const API_BASE = (localStorage.getItem("tima-api") || "https://tima-api.serdox.workers.dev/api").replace(/\/$/, "");
@@ -2767,11 +2769,14 @@ function renderDialog(force = true){
           <label class="fld"><span>Telefonun <span class="req">*</span></span><input class="inp" id="c-cphone" type="tel" value="${esc(dlg.cphone || "")}" autocomplete="tel" placeholder="0532 123 45 67"></label>
         </div><small class="hintline" style="margin-top:-8px">Destek ekibi gerektiğinde sana bu bilgilerle ulaşır. Bir sonraki talepte otomatik doldurulur.</small>` : ""}
         ${isStaff() ? `<div class="behalf">
-          <label class="fld" style="margin:0"><span>Kimin adına?</span>
-            <input class="inp" id="c-behalf" list="c-behalf-list" value="${esc(dlg.behalfLabel || "")}" placeholder="Mağaza ya da kişi ara · boş bırakırsan kendi adına açılır" autocomplete="off">
-            <datalist id="c-behalf-list">${behalfCands(dlg.pool).map(u => `<option value="${esc(behalfLabel(u))}"></option>`).join("")}</datalist>
-            <small class="hintline">${dlg.behalf ? `Talep <b>${esc(personName(dlg.behalf))}</b> adına açılır: onun listesinde görünür, bildirimler ona gider.` : "Kendi hesabından talep açamayan bir mağaza için, mağazanın adını yazıp listeden seç."}</small></label>
-          ${dlg.behalf ? `<div class="row2" style="margin-top:10px">
+          ${dlg.behalfManual ? `<div class="fld" style="margin:0"><span style="display:flex;justify-content:space-between;align-items:baseline">Kimin adına? · manuel giriş <button type="button" class="linkbtn" data-act="c-behalf-list">Listeden seç</button></span>
+            <input class="inp" id="c-behalf-name" value="${esc(dlg.behalfName || "")}" placeholder="${dlg.pool === "store" ? "Mağaza adını yaz (ör. Beşiktaş · M-021)" : "Kişi ya da birim adını yaz"}" autocomplete="off" maxlength="120">
+            <small class="hintline">Listede olmayan bir ${dlg.pool === "store" ? "mağaza" : "kişi"} için. Çağrı bu adla kaydedilir; sistemde hesabı olmadığı için e-posta bildirimi gitmez.</small></div>`
+          : `<label class="fld" style="margin:0"><span style="display:flex;justify-content:space-between;align-items:baseline">Kimin adına? <button type="button" class="linkbtn" data-act="c-behalf-manual">✎ Manuel gir</button></span>
+            <input class="inp" id="c-behalf" list="c-behalf-list" value="${esc(dlg.behalfLabel || "")}" placeholder="${behalfCands(dlg.pool).length ? "Mağaza ya da kişi ara · boş bırakırsan kendi adına açılır" : "Listede kimse yok · Manuel gir ile adını yazabilirsin"}" autocomplete="off">
+            <datalist id="c-behalf-list">${behalfCands(dlg.pool).map(u => `<option value="${esc(behalfLabel(u))}"></option>`).join("")}<option value="✎ Manuel gir…"></option></datalist>
+            <small class="hintline">${dlg.behalf ? `Talep <b>${esc(personName(dlg.behalf))}</b> adına açılır: onun listesinde görünür, bildirimler ona gider.` : "Kendi hesabından talep açamayan bir mağaza için adını yazıp listeden seç. Listede yoksa “Manuel gir”."}</small></label>`}
+          ${dlg.behalf || dlg.behalfManual ? `<div class="row2" style="margin-top:10px">
             <label class="fld" style="margin:0"><span>Arayan kişi <span class="vis">(isteğe bağlı)</span></span><input class="inp" id="c-cname" value="${esc(dlg.cname || "")}" placeholder="Ör. Ayşe Yılmaz"></label>
             <label class="fld" style="margin:0"><span>Telefonu <span class="vis">(isteğe bağlı)</span></span><input class="inp" id="c-cphone" type="tel" value="${esc(dlg.cphone || "")}" placeholder="0532 123 45 67"></label></div>` : ""}
           <label class="chk" style="color:var(--ink);margin-top:10px"><input type="checkbox" id="c-claim" ${dlg.claim ? "checked" : ""}><span><b style="font-weight:600">Üzerime al ve hemen başla</b><br><span class="vis" style="font-size:12.5px">Açıldığı anda “Başlandı” olur; işi bitince doğrudan Tamamla ile kapatırsın.</span></span></label>
@@ -3042,11 +3047,13 @@ function captureDialog(){
     dlg.category = $("#c-cat")?.value ?? dlg.category;
     dlg.cname = $("#c-cname")?.value ?? dlg.cname;
     dlg.cphone = $("#c-cphone")?.value ?? dlg.cphone;
+    const bn = $("#c-behalf-name"); if(bn) dlg.behalfName = bn.value;
     const bi = $("#c-behalf");
-    if(bi){ const had = dlg.behalf; dlg.behalfLabel = bi.value; const m = behalfCands(dlg.pool).find(u => behalfLabel(u) === bi.value.trim());
+    if(bi && bi.value.trim() === "✎ Manuel gir…"){ dlg.behalfLabel = ""; dlg.behalf = null; dlg.behalfManual = true; dlg.behalfName = ""; dlg.claim = true; dlg.cname = ""; dlg.cphone = ""; }
+    else if(bi){ const had = dlg.behalf; dlg.behalfLabel = bi.value; const m = behalfCands(dlg.pool).find(u => behalfLabel(u) === bi.value.trim());
       dlg.behalf = m ? "a:" + m.id : null;
       if(dlg.behalf && !had){ dlg.claim = true; dlg.cname = ""; dlg.cphone = ""; } }
-    const cc = $("#c-claim"); if(cc && !(bi && dlg.behalf && !$("#c-cname"))) dlg.claim = cc.checked;
+    const cc = $("#c-claim"); if(cc && !(bi && (dlg.behalf || dlg.behalfManual) && !$("#c-cname"))) dlg.claim = cc.checked;
     if(dlg.type){ dlg.form = dlg.form || {}; formFor(dlg.type).forEach(f => { const el = $("#cf-" + f.id); if(el) dlg.form[f.id] = el.value; }); }
     const ct = document.querySelector('input[name="ctype"]:checked'); if(ct) dlg.type = ct.value;
     dlg.type = $("#c-type")?.value ?? dlg.type;
@@ -3275,7 +3282,7 @@ document.addEventListener("click", async e => {
       break;
     }
     case "p-unlink": { if(!t) return; setField(t, "projectId", null); break; }
-    case "c-pool": if(dlg){ captureDialog(); dlg.pool = el.dataset.v; if(dlg.type && TYPES[dlg.type].pool !== dlg.pool) dlg.type = null; dlg.focused = true; renderDialog(); } break;
+    case "c-pool": if(dlg){ captureDialog(); dlg.pool = el.dataset.v; if(dlg.behalf && !behalfCands(dlg.pool).some(u => "a:" + u.id === dlg.behalf)){ dlg.behalf = null; dlg.behalfLabel = ""; } if(dlg.type && TYPES[dlg.type].pool !== dlg.pool) dlg.type = null; dlg.focused = true; renderDialog(); } break;
     case "ipool": S.ipool = el.dataset.v; S.iorigin = "all"; renderAll(); break;
     case "iorigin": S.iorigin = el.dataset.v; renderAll(); break;
     case "claim": if(t && isStaff()){ setField(t, "assignee", meRef()); toast(`${t.key} üzerine alındı`); } break;
@@ -3444,6 +3451,8 @@ document.addEventListener("click", async e => {
     case "dlg-pick": { captureDialog(); const pp = dlg.kind === "create" ? dlg.pool : (S.tickets[dlg.ticketId] ? poolOf(S.tickets[dlg.ticketId]) : null);
       openPicker(el, dlg.assignee, ref => { if(dlg){ dlg.assignee = ref; dlg.focused = true; renderDialog(); } }, pp); break; }
     case "dlg-me": captureDialog(); dlg.assignee = meRef(); renderDialog(); break;
+    case "c-behalf-manual": { captureDialog(); dlg.behalfManual = true; dlg.behalf = null; dlg.behalfLabel = ""; dlg.claim = true; renderDialog(); $("#c-behalf-name")?.focus(); return; }
+    case "c-behalf-list": { captureDialog(); dlg.behalfManual = false; dlg.behalfName = ""; renderDialog(); $("#c-behalf")?.focus(); return; }
     case "dlg-create": {
       captureDialog();
       if(!dlg.title.trim()){ dlg.error = "Başlık gerekli."; dlg.focused = false; renderDialog(); return; }
@@ -3463,9 +3472,11 @@ document.addEventListener("click", async e => {
       el.disabled = true;
       try{
         if(!isStaff()) try{ localStorage.setItem(contactKey(), JSON.stringify({name:dlg.cname.trim(), phone:dlg.cphone.trim()})); }catch(_){}
-        if(isStaff() && (dlg.behalfLabel || "").trim() && !dlg.behalf){ dlg.error = "“Kimin adına” alanındaki kişi listede bulunamadı. Adını yazıp açılan listeden seç ya da alanı boş bırak."; el.disabled = false; renderDialog(); return; }
-        const body = {onBehalf: isStaff() ? dlg.behalf || null : null, claim: isStaff() && !!dlg.claim,
-          contact: isStaff() ? (dlg.behalf && ((dlg.cname || "").trim() || (dlg.cphone || "").trim()) ? {name:(dlg.cname || "").trim(), phone:(dlg.cphone || "").trim()} : null) : {name:dlg.cname.trim(), phone:dlg.cphone.trim()}, type:dlg.type, title:dlg.title.trim(), description:dlg.description.trim(), category:dlg.category || null, priority:dlg.priority,
+        if(isStaff() && dlg.behalfManual && (dlg.behalfName || "").trim().length < 2){ dlg.error = "Manuel girişte mağaza ya da kişinin adını yazmalısın (ya da “Listeden seç” ile geri dön)."; el.disabled = false; renderDialog(); $("#c-behalf-name")?.focus(); return; }
+        if(isStaff() && !dlg.behalfManual && (dlg.behalfLabel || "").trim() && !dlg.behalf){ dlg.error = "“Kimin adına” alanındaki kişi listede bulunamadı. Adını yazıp açılan listeden seç ya da alanı boş bırak."; el.disabled = false; renderDialog(); return; }
+        const manualB = isStaff() && dlg.behalfManual;
+        const body = {onBehalf: isStaff() && !manualB ? dlg.behalf || null : null, onBehalfName: manualB ? dlg.behalfName.trim() : null, claim: isStaff() && !!dlg.claim,
+          contact: isStaff() ? ((dlg.behalf || manualB) && ((dlg.cname || "").trim() || (dlg.cphone || "").trim()) ? {name:(dlg.cname || "").trim(), phone:(dlg.cphone || "").trim()} : null) : {name:dlg.cname.trim(), phone:dlg.cphone.trim()}, type:dlg.type, title:dlg.title.trim(), description:dlg.description.trim(), category:dlg.category || null, priority:dlg.priority,
           assignee: isStaff() && dlg.assignee ? dlg.assignee : null, form: dlg.form || {}};
         const files = (dlg.files || []).slice();
         const r = await api("POST", "/tickets", body);
